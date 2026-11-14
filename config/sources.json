@@ -54,9 +54,9 @@
     },
     {
       "company": "anthropic", "company_label": "Anthropic", "blog": "Engineering", "kind": "page",
-      "_note": "RSSなし。一覧ページの差分を取る",
+      "_note": "RSSなし。一覧ページの差分を取る。2026-10-21 ごろから記事の URL が /research/ に変わった（/research/team/ は除く）",
       "url": "https://www.anthropic.com/engineering",
-      "link_pattern": "^/engineering/[a-z0-9-]+$",
+      "link_pattern": "^/(engineering|research)/[A-Za-z0-9-]+$",
       "base_url": "https://www.anthropic.com"
     },
     {

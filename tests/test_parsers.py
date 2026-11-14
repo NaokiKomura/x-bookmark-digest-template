@@ -88,3 +88,31 @@ def test_link_list_pattern_for_blogs():
     )
     items = parsers.link_list(html, blog["base_url"], pattern=blog["link_pattern"])
     assert [i["url"] for i in items] == ["https://www.anthropic.com/news/post-a"]
+
+
+def test_link_list_reads_anthropic_engineering_research_urls():
+    blog = next(
+        b
+        for b in load_config("sources.json")["blogs"]
+        if b["blog"] == "Engineering" and b["company"] == "anthropic"
+    )
+    items = parsers.link_list(
+        fixture_text("sources/anthropic_engineering.html"),
+        blog["base_url"],
+        pattern=blog["link_pattern"],
+    )
+    # 画像だけのリンクが先に出ても見出しは後のリンクから取り、一覧と /research/team/ は拾わない
+    assert [(i["url"], i["title"]) for i in items] == [
+        (
+            "https://www.anthropic.com/research/components-of-agent-memory",
+            "The components of agent memory",
+        ),
+        (
+            "https://www.anthropic.com/research/AI-resistant-technical-evaluations",
+            "Designing AI-resistant technical evaluations",
+        ),
+        (
+            "https://www.anthropic.com/research/managed-agents",
+            "Scaling Managed Agents: Decoupling the brain from the hands",
+        ),
+    ]
