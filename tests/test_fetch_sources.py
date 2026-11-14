@@ -43,6 +43,25 @@ def test_select_new_blog_items_reads_dates_for_undated_items():
     assert [i["title"] for i in later] == ["new", "unknown"]
 
 
+def test_select_new_blog_items_treats_url_change_as_first_run():
+    page = [
+        {"title": f"p{i}", "url": f"https://www.anthropic.com/research/p{i}", "published": None}
+        for i in range(15)
+    ]
+    page[0] = {**page[0], "url": "https://www.anthropic.com/research/fresh"}
+
+    def date_of(item):
+        return date(2026, 10, 2) if item["url"].endswith("/fresh") else None
+
+    # 既読の URL が一覧に1件もない（URL が変わった）日は、日付のわかる新しい記事だけを新着にする
+    seen = [f"https://www.anthropic.com/engineering/p{i}" for i in range(15)]
+    assert [i["title"] for i in fs.select_new_blog_items(page, seen, DAY, RULES, date_of)] == ["p0"]
+    # 既読が1件でも一覧にあれば、これまでどおり差分を新着にする
+    seen.append("https://www.anthropic.com/research/p14")
+    later = fs.select_new_blog_items(page, seen, DAY, RULES, date_of)
+    assert len(later) == RULES["max_new_per_blog"]
+
+
 def test_select_new_blog_items_limits_date_lookups():
     page = [
         {"title": f"p{i}", "url": f"https://www.anthropic.com/news/p{i}", "published": None}
