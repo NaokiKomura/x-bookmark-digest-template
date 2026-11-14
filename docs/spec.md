@@ -211,7 +211,7 @@ X Engineering Blog は GitHub Actions からの取得が 403 になり、2023年
 | ブログ | 取得方法 | URL |
 | --- | --- | --- |
 | Anthropic News | 一覧ページの差分（RSSなし） | https://www.anthropic.com/news |
-| Anthropic Engineering | 一覧ページの差分（RSSなし） | https://www.anthropic.com/engineering |
+| Anthropic Engineering | 一覧ページの差分（RSSなし）。2026-10-21 ごろから記事の URL が `/research/` の下に変わった | https://www.anthropic.com/engineering |
 | claude.dev（Claude・Claude Code の開発者向け記事） | RSS | https://claude.dev/rss.xml |
 | OpenAI News | RSS | https://openai.com/news/rss.xml |
 | Google Developers Blog | RSS | https://developers.googleblog.com/rss/ |
@@ -224,6 +224,7 @@ X Engineering Blog は GitHub Actions からの取得が 403 になり、2023年
 - どのブログも、公開日が3日以内の記事だけを新着とする（1ブログ10件まで）。情報源によって期間がずれないようにするため（2026-10-04 に変更。それまでは一覧ページのブログは初回を既読の記録だけにしていたので、Anthropic が初日に「更新なし」になっていた）。
 - 一覧やフィードに公開日がない記事（Anthropic、Google Developers Blog など）は、記事の本文を取って公開日を読む（1ブログ10件まで）。取った本文は `data/articles/` に保存し、本文取得の手順で使い回す。
 - それでも公開日がわからない記事は、そのブログの初回だけ新着にしない（過去の記事を一度に新着扱いしないため）。2回目以降は前回の一覧との差分なので新着にする。
+- 既読の記録があるのに、一覧の記事が1件も既読にない日は、サイトの URL が変わったとみて初回と同じに扱う（2026-11-14 に追加。Anthropic Engineering の URL 変更で過去の記事が一度に新着になるのを防ぐため）。
 - ランキング系（GitHub、Qiita、Zenn、DevelopersIO）は毎日その日の上位を取得する。前日にも載っていた項目は「連続◯日目」の印を付け、前日の要約を再利用する（`実行者に対応する履歴ブランチの summaries/` にURL単位で保存）。
 
 ### 要約の深さ
