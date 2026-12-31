@@ -162,9 +162,11 @@ def select_new_blog_items(
     - 公開日が一覧やフィードにない記事は、date_of で記事の本文から読む（1ブログ max_new_per_blog 件まで）。
     - それでも日付がわからない記事は、そのブログの初回（既読が未記録）だけ新着にしない
       （過去の記事を一度に新着扱いしないため）。2回目以降は前回の一覧との差分なので新着にする。
+    - 既読があるのに一覧の記事が1件も既読にない日は、サイトの URL が変わったとみて初回と同じに扱う。
     """
-    first_run = seen is None
     known = set(seen or [])
+    relisted = any(clean_url(item["url"]) in known for item in items)
+    first_run = seen is None or (bool(known) and not relisted)
     oldest = day - timedelta(days=rules.get("max_age_days", 3))
     limit = rules.get("max_new_per_blog", 10)
     fresh: list[ParsedEntry] = []

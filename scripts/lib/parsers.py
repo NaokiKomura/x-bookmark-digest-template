@@ -192,11 +192,14 @@ def link_list(
         if regex and not regex.match(href):
             continue
         url = clean_url(urljoin(base_url + "/", href))
-        if not url.startswith("https://") or url in items:
+        if not url.startswith("https://"):
+            continue
+        if url in items and items[url]["title"]:
             continue
         if exclude:
             for node in a.select(exclude):
                 node.decompose()
+        # 画像だけのリンクが先に出るページでは、見出しを後のリンクから取る（位置は最初の出現のまま）
         items[url] = {
             "title": plain_text(a.get_text(" ", strip=True), MAX_TITLE),
             "url": url,

@@ -9,7 +9,7 @@ Jev（TypeSafe AI。任意）で振り分け、Claude または Codex が要約�
 Claude は claude.ai のアーティファクト、Codex は Cloud タスクの結果チャットに届ける。
 
 ```text
-GitHub Actions 3:17 JST（取得層: scripts/*.py）            Claude ルーチン 7:00 JST（要約層: ROUTINE.md）
+GitHub Actions 3:17 JST（取得層: scripts/*.py）            Claude ルーチン データの push で起動（要約層: ROUTINE.md）
  fetch_bookmarks → fetch_sources → fetch_articles → classify_jev ─→ data/ を main にコミット ─→ report_tools.py で
                                                                                                template/report.html に差し込み → アーティファクト
 ```

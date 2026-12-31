@@ -17,7 +17,7 @@ Oct 3, 2026 · @古村直輝
 | 要約担当 | Claude Codeのルーチンを使えるプラン、またはCodex Cloudを利用できるアカウントと公開済み環境 |
 | GitHub | プライベートリポジトリ1つ。GitHub Actionsで取得と判定を動かす |
 | 情報源 | Xのブックマーク、GitHubトレンド、Qiita・Zenn・DevelopersIOのランキング、Anthropic・OpenAI・Google・AWSの公式テックブログ |
-| 実行時刻 | 取得と判定 3:17、要約 7:00（日本時間） |
+| 実行時刻 | 取得と判定 3:17、要約はデータがmainに届いたとき（予備 22:30。日本時間） |
 | 利用者 | 本人のみ。レポートは共有しない前提 |
 
 ClaudeはAPIキーを使わず、サブスクの利用枠内で動かす。X APIとTypeSafe AIの認証情報はGitHub側だけに置き、Claude側には一切渡さない。
@@ -34,7 +34,7 @@ flowchart LR
     F --> J[Jev で判定]
   end
   J -->|data/ を main にコミット| R
-  subgraph 要約層["要約層（Claude または Codex Cloud、7:00 を想定）"]
+  subgraph 要約層["要約層（Claude はデータの到着時、Codex Cloud は 7:00 を想定）"]
     R[main のデータを読む] --> S[要約・report-data 作成]
   end
   S -->|Claude が検証して公開し直す| A[Claude のアーティファクト]
@@ -55,7 +55,7 @@ X、外部サイト、TypeSafe AIに接続するのはGitHub Actionsだけ。Cla
 4. **本文の取得**：ブックマークのリンク先記事、ランキング記事、ブログ記事の本文と、リポジトリのREADMEを取得して `data/articles/` に保存する。
 5. **Jevで判定**：ブックマークとQiita・Zennの記事はテック系かどうかを判定し、非テックを除外する。残ったすべての項目をトピックに分類する（詳細は「Jevによる判定」）。
 6. **保存とコミット**：ワークフローはリポジトリ変数 `DIGEST_ENABLED` が `true` のときだけ動く。結果を `data/YYYY-MM-DD.json`（ブックマーク）と `data/sources/YYYY-MM-DD.json`（追加の情報源）に書き出し、`state/` を更新してmainにコミットする。新着が0件でも空のファイルを置く。
-7. **要約（7:00）**：ルーチンがmainをクローンし、当日のデータと本文を読んで、要点、図解、キーワードを作る。トピックはJevの分類結果をそのまま使う。
+7. **要約（データが届いたとき）**：mainの `data/*.json` への push でルーチンが始まる（2026-12-31 に7:00の定時実行から変更。取得の遅れでデータが間に合わず、レポートが空になる日が続いたため）。予備に毎日22:30の定期実行を置き、作成済みなら何もせず終わる。どのレポートにも載っていない過去のブックマークは、1回30件まで当日の `posts` に足す。ルーチンがmainをクローンし、当日のデータと本文を読んで、要点、図解、キーワードを作る。トピックはJevの分類結果をそのまま使う。
 8. **検証・公開（Claude のルーチン）**：テンプレートHTMLの `report-data` ブロックだけを差し替えて検証し、`config/report.json` の `artifact_url` のアーティファクトに公開し直す（空なら初回の「今すぐ実行」で新しく作り、利用者がURLを設定する）。同じHTMLを `reports/YYYY-MM-DD.html` として、新しい要約と一緒に `claude/reports` ブランチへpushする。mainにはpushしない。
 
 Codexは [CODEX.md](../CODEX.md) を入口として同じ要約手順を実行する。
@@ -211,7 +211,7 @@ X Engineering Blog は GitHub Actions からの取得が 403 になり、2023年
 | ブログ | 取得方法 | URL |
 | --- | --- | --- |
 | Anthropic News | 一覧ページの差分（RSSなし） | https://www.anthropic.com/news |
-| Anthropic Engineering | 一覧ページの差分（RSSなし） | https://www.anthropic.com/engineering |
+| Anthropic Engineering | 一覧ページの差分（RSSなし）。2026-10-21 ごろから記事の URL が `/research/` の下に変わった | https://www.anthropic.com/engineering |
 | claude.dev（Claude・Claude Code の開発者向け記事） | RSS | https://claude.dev/rss.xml |
 | OpenAI News | RSS | https://openai.com/news/rss.xml |
 | Google Developers Blog | RSS | https://developers.googleblog.com/rss/ |
@@ -224,6 +224,7 @@ X Engineering Blog は GitHub Actions からの取得が 403 になり、2023年
 - どのブログも、公開日が3日以内の記事だけを新着とする（1ブログ10件まで）。情報源によって期間がずれないようにするため（2026-10-04 に変更。それまでは一覧ページのブログは初回を既読の記録だけにしていたので、Anthropic が初日に「更新なし」になっていた）。
 - 一覧やフィードに公開日がない記事（Anthropic、Google Developers Blog など）は、記事の本文を取って公開日を読む（1ブログ10件まで）。取った本文は `data/articles/` に保存し、本文取得の手順で使い回す。
 - それでも公開日がわからない記事は、そのブログの初回だけ新着にしない（過去の記事を一度に新着扱いしないため）。2回目以降は前回の一覧との差分なので新着にする。
+- 既読の記録があるのに、一覧の記事が1件も既読にない日は、サイトの URL が変わったとみて初回と同じに扱う（2026-11-14 に追加。Anthropic Engineering の URL 変更で過去の記事が一度に新着になるのを防ぐため）。
 - ランキング系（GitHub、Qiita、Zenn、DevelopersIO）は毎日その日の上位を取得する。前日にも載っていた項目は「連続◯日目」の印を付け、前日の要約を再利用する（`実行者に対応する履歴ブランチの summaries/` にURL単位で保存）。
 
 ### 要約の深さ
@@ -466,7 +467,7 @@ Secretsのほかに、リポジトリ変数 `DIGEST_ENABLED`（`true` で取得�
 | 設定項目 | 値 | 理由 |
 | --- | --- | --- |
 | 作成場所 | claude.ai/code/routines | Proプランで利用できる |
-| トリガー | スケジュール、毎日 7:00（日本時間） | 取得（3:17開始、1分ほどで終わる）の遅延を見込んで3時間以上空ける |
+| トリガー | GitHub の push（`main`、`data/*.json`）。予備にスケジュール、毎日 22:30（日本時間） | 取得の開始が数時間から20時間以上遅れることがあり、決まった時刻では間に合わないため |
 | リポジトリ | 本システムのプライベートリポジトリ | mainから当日のデータを読む |
 | モデル | Sonnet | 要約には十分で、利用枠を節約できる |
 | 環境 | Default（ネットワークはTrusted） | 記事は取得済みなので外部接続は不要 |

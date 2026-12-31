@@ -1,4 +1,4 @@
-# ROUTINE.md — 毎朝7:00（日本時間）の要約ルーチンの手順
+# ROUTINE.md — 毎日の要約ルーチンの手順（データが main に届いたら始まる）
 
 あなたは、このリポジトリの main にあるデータを読んで、その日のレポートを作り、実行者ごとの届け先に渡す。
 外部サイトには接続しない（記事の本文は取得済み）。コネクタも秘密情報も使わない。main には push しない。
@@ -59,6 +59,16 @@ git fetch origin "$REPORT_BRANCH"
 `git fetch` が失敗したら（履歴ブランチがまだない場合など）、前日の要約とキーワードの一覧なしで続け、最後の報告にその旨を書く。
 Codex で、準備担当が履歴ブランチを取得済みの場合（CODEX.md）は `git fetch` を省く。
 
+続けて、履歴のレポートを取り出し、当日のデータでもう作り終えていないかを確かめる。
+
+```bash
+rm -rf /tmp/reports && mkdir -p /tmp/reports
+git archive "origin/$REPORT_BRANCH" reports 2>/dev/null | tar -x -C /tmp/reports || true
+python3 scripts/report_tools.py done "$DAY" --reports /tmp/reports/reports
+```
+
+`{"done": true}` なら、公開も push もせず「作成済み」と報告して終了する（データの到着と予備の定期実行の両方で起動するため）。利用者に作り直しを頼まれたときだけ続ける。
+
 `inputs` の結果で `has_bookmarks` と `has_sources` がどちらも false なら、手順7の「本日のデータなし」に進む。
 
 ### 2. 資料を読む
@@ -71,6 +81,14 @@ Codex で、準備担当が履歴ブランチを取得済みの場合（CODEX.md
   公式ブログで `fetch_status` が `blocked` か `error`（サイトが取得を拒否した記事など）は、見出しだけを載せる（`points` と `keywords` は空の配列、`visual` なし、`read_min` は1）。見出しはタイトルと `summary`（フィードの概要）から日本語で1文にし、概要に書かれていないことを補わない。
   Qiita で `fetch_status` が `ok` 以外は、`summary` とタイトルだけを材料にする。どちらも外部のサイトを取りに行かない。
 - `data/excluded/$DAY.json` の `items`。
+- 前日までに取得したのに、どのレポートにも載っていないブックマーク（データの到着が遅れた日の分など）。
+
+  ```bash
+  python3 scripts/report_tools.py backlog "$DAY" --reports /tmp/reports/reports
+  ```
+
+  `items` の `post` は `data/` の投稿と同じ形。当日の投稿と同じ決まりで要約し、全件を `posts` に足す（保留の投稿はテック判定をし、テック系でなければ `excluded` に入れる）。
+  1件でも足したら、`lede` に「未掲載だった過去のブックマーク◯件を含む」と書く。`total` が `items` より多ければ、残りは翌日に載る。当日のブックマークが0件でも足す。手順7の「本日のデータなし」の日は足さない。
 
 ### 3. 前日の要約を探す（ランキングの連続項目）
 
@@ -85,8 +103,6 @@ git show "origin/$REPORT_BRANCH:summaries/<article_key>.json" 2>/dev/null
 ### 4. キーワードの表記をそろえる
 
 ```bash
-rm -rf /tmp/reports && mkdir -p /tmp/reports
-git archive "origin/$REPORT_BRANCH" reports 2>/dev/null | tar -x -C /tmp/reports || true
 python3 scripts/report_tools.py keywords --reports /tmp/reports/reports
 ```
 
@@ -111,7 +127,7 @@ python3 scripts/report_tools.py keywords --reports /tmp/reports/reports
 | キー | 内容 |
 | --- | --- |
 | date | `$DAY` |
-| generated_at | 生成日時（ISO 8601、+09:00） |
+| generated_at | 生成日時（ISO 8601、+09:00）。`TZ=Asia/Tokyo date +%FT%T+09:00` の出力を使う（手順1の `done` の判定に使うので、概算の時刻を書かない） |
 | lede | 冒頭の総括（2文以内）。ブックマークと追加の情報源の両方を踏まえる |
 | section_summaries | `{"blogs", "trends"}`。公式ブログ全体、トレンド（GitHub・Qiita・Zenn・DevelopersIO）全体で、どんな話題が多かったかを1〜2文で。新着がない情報源は省いてよい |
 | themes | その日に登場したトピック。`{"id", "name", "summary"}`。id と name は `config/topics.json` のもの。summary は1文 |
@@ -126,7 +142,7 @@ python3 scripts/report_tools.py keywords --reports /tmp/reports/reports
 | articles | Qiita・Zenn・DevelopersIO。`{"id": article_key, "site": "qiita"/"zenn"/"devio", "rank", "title", "url", "theme", "likes", "streak_days", "summary", "keywords"?, "visual"?（各サイトの上位3件のみ）}` |
 | source_status | 情報源ごとの結果。`{"source": "bookmarks"/"blogs"/"github"/"qiita"/"zenn"/"devio", "label", "status": "ok"/"none"/"error", "count", "message"?, "note"?}`。GitHub の `notes.github` があれば `note` に入れる。`data/sources/$DAY.json` の `status` にない情報源（初回セットアップで外したもの）は入れない |
 | excluded | 除外した項目。`{"source": "bookmarks"/"qiita"/"zenn", "title", "tech_prob", "url"}`。`data/excluded/` の項目と、守ること4の規則で自分が除外した項目。通常の一覧には含めず、「除外された項目」で見出し・情報源・判定確率・元記事へのリンクを表示する（誤判定の確認用） |
-| carryover | `python3 scripts/report_tools.py carryover "$DAY" --reports /tmp/reports/reports` の出力をそのまま使う（手順4で取り出した前日から3日前までのレポートの項目）。履歴がなければ空の配列になる。閲覧者が既読にしていないものだけを、テンプレートが「前日までの未読」に出す |
+| carryover | `python3 scripts/report_tools.py carryover "$DAY" --reports /tmp/reports/reports` の出力をそのまま使う（手順1で取り出した前日から3日前までのレポートの項目）。履歴がなければ空の配列になる。閲覧者が既読にしていないものだけを、テンプレートが「前日までの未読」に出す |
 | archive | `python3 scripts/report_tools.py archive "$DAY" --reports /tmp/reports/reports` の出力をそのまま使う（前日から14日前までのレポートの見出しの索引）。履歴がなければ空の配列になる。テンプレートが「過去の日報」と検索に出す |
 
 `sample` は付けない。
@@ -186,7 +202,7 @@ python3 scripts/report_tools.py validate /tmp/report.html
 
 `lede` を「本日のデータはありません。取得ワークフロー（GitHub Actions の fetch）の実行結果を確認してください。」とし、
 `themes`、`picks`、`posts`、`blogs`、`github`、`articles`、`excluded` を空の配列、`trend` は手順5のコマンドの出力、
-`carryover` と `archive` は手順4の `git archive` で履歴のレポートを取り出してから、手順5のコマンドの出力（前日までの未読と過去の日報を読めるようにする）、
+`carryover` と `archive` は、手順1で取り出した履歴のレポートを使った手順5のコマンドの出力（前日までの未読と過去の日報を読めるようにする）、
 `source_status` はブックマークと `config/enabled.json` で選ばれている情報源（ファイルがなければ6つすべて）を `{"status": "error", "count": 0, "message": "データなし"}` にして、手順6から続ける。
 
 ### 8. 公開と保存
@@ -224,4 +240,4 @@ push が競合で断られたら、`git -C /tmp/reports-branch pull --rebase ori
 push 先は `HEAD:refs/heads/claude/reports` と明示する。クラウドのセッションでは、ほかのブランチへの push や送り先を省いた push はフック（`.claude/hooks/guard.py`）が止める。
 
 3. 最後に、作った件数（ブックマーク、ブログ、トレンド、除外）、Jev が unavailable だった件数、取得失敗の情報源、読んだ反応の件数（いいね・興味なし）、
-   公開したアーティファクトの URL、履歴の push の結果を短く報告する。
+   足した未掲載のブックマークの件数と残り、公開したアーティファクトの URL、履歴の push の結果を短く報告する。
