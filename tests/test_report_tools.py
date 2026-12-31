@@ -225,6 +225,64 @@ def test_validate_checks_carryover():
     assert any("3日分まで" in e for e in rt.validate_data({**data, "carryover": four}))
 
 
+def save_bookmarks(root, day, posts):
+    path = root / "data" / f"{day}.json"
+    path.parent.mkdir(exist_ok=True)
+    data = {"date": day, "fetched_at": f"{day}T08:49:00+09:00", "posts": posts}
+    path.write_text(json.dumps(data))
+
+
+def bookmark(pid, label="tech"):
+    return {"id": pid, "url": f"https://x.com/a/status/{pid}", "jev": {"tech_label": label}}
+
+
+def test_backlog_lists_bookmarks_no_report_has_shown(tmp_path, monkeypatch):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    base = {k: v for k, v in sample().items() if k not in ("carryover", "archive")}
+    post = {**base["posts"][0], "id": "1", "related_ids": []}
+    gone = {"source": "bookmarks", "title": "x", "tech_prob": 0.4, "url": bookmark("2")["url"]}
+    empty = {**base, "picks": [], "pick_reasons": {}, "pick_audiences": {}}
+    empty |= {key: [] for key in rt.CARRY_SECTIONS}
+    write_report(reports, "2026-10-05", {**empty, "posts": [post], "excluded": [gone]})
+    write_report(reports, "2026-10-06", {**empty, "excluded": []})  # データなしの日
+    monkeypatch.setattr(rt, "ROOT", tmp_path)
+    save_bookmarks(tmp_path, "2026-10-04", [bookmark("0")])  # 最初のレポートより前
+    save_bookmarks(tmp_path, "2026-10-05", [bookmark("1"), bookmark("2", "hold")])
+    save_bookmarks(
+        tmp_path, "2026-10-06", [bookmark("3"), bookmark("4", "excluded"), bookmark("5", "hold")]
+    )
+    save_bookmarks(tmp_path, "2026-10-07", [bookmark("6")])  # 当日分は posts で扱う
+    got = rt.cmd_backlog("2026-10-07", reports)
+    assert [(i["date"], i["post"]["id"]) for i in got["items"]] == [
+        ("2026-10-06", "3"),
+        ("2026-10-06", "5"),
+    ]
+    limited = rt.cmd_backlog("2026-10-07", reports, limit=1)
+    assert limited["total"] == 2 and len(limited["items"]) == 1
+    assert rt.cmd_backlog("2026-10-07", tmp_path / "none") == {"total": 0, "items": []}
+
+
+def test_done_needs_items_made_after_the_last_fetch(tmp_path, monkeypatch):
+    base = {k: v for k, v in sample().items() if k not in ("carryover", "archive")}
+    empty = {**base, "picks": [], "pick_reasons": {}, "pick_audiences": {}}
+    empty |= {key: [] for key in rt.CARRY_SECTIONS}
+    day = "2026-10-07"
+    assert not rt.cmd_done(day, tmp_path)
+    write_report(tmp_path, day, {**empty, "generated_at": f"{day}T09:00:00+09:00"})
+    empty_html = (tmp_path / f"{day}.html").read_text()
+    write_report(tmp_path, day, {**base, "generated_at": f"{day}T09:00:00+09:00"})
+    made_html = (tmp_path / f"{day}.html").read_text()
+    write_report(tmp_path, day, {**base, "generated_at": f"{day}T07:31:00+09:00"})
+    monkeypatch.setattr(rt, "ROOT", tmp_path)
+    save_bookmarks(tmp_path, day, [])
+    assert not rt.cmd_done(day, tmp_path)  # 取得より前に作ったもの
+    (tmp_path / f"{day}.html").write_text(empty_html)
+    assert not rt.cmd_done(day, tmp_path)  # データなしのレポート
+    (tmp_path / f"{day}.html").write_text(made_html)
+    assert rt.cmd_done(day, tmp_path)
+
+
 def test_archive_indexes_the_previous_fourteen_days(tmp_path):
     base = {k: v for k, v in sample().items() if k not in ("carryover", "archive")}
     for day in ("2026-10-19", "2026-10-06", "2026-10-05"):

@@ -9,6 +9,8 @@ python3 scripts/report_tools.py build   DATA.json OUT.html    保存済み入力
 python3 scripts/report_tools.py validate OUT.html             差し替えたHTMLを検証する（公開の前に必ず通す）
 python3 scripts/report_tools.py carryover YYYY-MM-DD [--reports DIR]  前日から3日前までのレポートの項目（report-data の carryover）
 python3 scripts/report_tools.py archive YYYY-MM-DD [--reports DIR]    前日から14日前までのレポートの索引（report-data の archive）
+python3 scripts/report_tools.py backlog YYYY-MM-DD [--reports DIR]    前日までの、どのレポートにも載っていないブックマーク
+python3 scripts/report_tools.py done    YYYY-MM-DD [--reports DIR]    当日のデータでレポートを作り終えているか
 python3 scripts/report_tools.py save-summaries YYYY-MM-DD IN_DIR CHECKOUT  検証したキャッシュを履歴に保存
 """
 
@@ -42,6 +44,8 @@ CARRY_SECTIONS = ("posts", "blogs", "github", "articles")
 ARCHIVE_DAYS = 14
 """「過去の日報」に索引を載せる日数（前日から数える）。"""
 ARCHIVE_NOTE_CHARS = 120
+BACKLOG_LIMIT = 30
+"""1回のレポートに足す、未掲載のブックマークの上限。残りは翌日以降に古い順で載せる。"""
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -181,6 +185,53 @@ def cmd_carryover(day: str, reports_dir: Path) -> list[dict[str, Any]]:
         if any(entry[section] for section in CARRY_SECTIONS):
             out.append(entry)
     return out
+
+
+# ---------- 未掲載のブックマークと、作成済みの確認 ----------
+
+
+def cmd_backlog(day: str, reports_dir: Path, limit: int = BACKLOG_LIMIT) -> dict[str, Any]:
+    """前日までに取得したのに、どのレポートの posts・excluded にもないブックマーク。古い順。
+
+    データがレポートの作成に間に合わなかった日や、履歴を保存できなかった日の分を拾う。
+    最初のレポートより前の日は対象にしない（履歴がなければ空）。Jev が非テックとした投稿も除く。
+    """
+    shown: set[str] = set()
+    days: list[str] = []
+    for path in reports_dir.glob("*.html"):
+        data = extract_data(path.read_text(encoding="utf-8"))
+        if not is_date(path.stem) or not isinstance(data, dict):
+            continue
+        days.append(path.stem)
+        for key in ("posts", "excluded"):
+            for item in data.get(key) or []:
+                if isinstance(item, dict):
+                    shown |= {str(item.get("id", "")), str(item.get("url", ""))}
+    found: list[dict[str, Any]] = []
+    for path in sorted((ROOT / "data").glob("*.json")):
+        if not days or not is_date(path.stem) or not min(days) <= path.stem < day:
+            continue
+        for post in read(path).get("posts", []):
+            if (post.get("jev") or {}).get("tech_label") == "excluded":
+                continue
+            if post["id"] not in shown and post["url"] not in shown:
+                found.append({"date": path.stem, "post": post})
+    return {"total": len(found), "items": found[:limit]}
+
+
+def cmd_done(day: str, reports_dir: Path) -> bool:
+    """当日のレポートに項目があり、ブックマークの最後の取得より後に作られていれば True。"""
+    path = reports_dir / f"{day}.html"
+    data = extract_data(path.read_text(encoding="utf-8")) if path.is_file() else None
+    if not isinstance(data, dict) or not any(data.get(s) for s in CARRY_SECTIONS):
+        return False
+    fetched = (read(ROOT / "data" / f"{day}.json") or {}).get("fetched_at")
+    try:
+        return not fetched or datetime.fromisoformat(data["generated_at"]) >= (
+            datetime.fromisoformat(fetched)
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 # ---------- 過去の日報 ----------
@@ -849,6 +900,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("archive")
     p.add_argument("date")
     p.add_argument("--reports", default="reports")
+    for name in ("backlog", "done"):
+        p = sub.add_parser(name)
+        p.add_argument("date")
+        p.add_argument("--reports", default="reports")
     p = sub.add_parser("save-summaries")
     p.add_argument("date")
     p.add_argument("incoming")
@@ -868,6 +923,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(cmd_carryover(args.date, Path(args.reports)), ensure_ascii=False))
     elif args.cmd == "archive":
         print(json.dumps(cmd_archive(args.date, Path(args.reports)), ensure_ascii=False))
+    elif args.cmd == "backlog":
+        print(json.dumps(cmd_backlog(args.date, Path(args.reports)), ensure_ascii=False, indent=1))
+    elif args.cmd == "done":
+        print(json.dumps({"done": cmd_done(args.date, Path(args.reports))}))
     elif args.cmd == "save-summaries":
         print(json.dumps(cmd_save_summaries(args.date, Path(args.incoming), Path(args.reports))))
     elif args.cmd == "validate":
