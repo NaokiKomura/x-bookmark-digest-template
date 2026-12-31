@@ -39,6 +39,7 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+REDIRECT = re.compile(r"&?[<>]+&?")
 VARIABLE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
 
 
@@ -46,8 +47,9 @@ def split_commands(command: str, env: dict[str, str]) -> list[list[str]] | None:
     """シェルのコマンド列を単純なコマンドごとの語の列に分ける。読み取れなければ None。
 
     先頭の代入（FOO=bar cmd、FOO=bar だけの行）は語から外し、後ろの語の $FOO・${FOO} に展開する。
+    リダイレクト（2>&1、> file など）は引数ではないので、番号と行き先ごと外す。
     """
-    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
     lexer.whitespace_split = True
     try:
         tokens = list(lexer)
@@ -55,8 +57,19 @@ def split_commands(command: str, env: dict[str, str]) -> list[list[str]] | None:
         return None
     variables = dict(env)
     commands: list[list[str]] = [[]]
+    redirecting = False
     for token in tokens:
-        if token in SEPARATORS or set(token) <= set(";&|()"):
+        if redirecting:  # リダイレクトの行き先
+            redirecting = False
+            continue
+        if REDIRECT.fullmatch(token):
+            words = commands[-1]
+            # 「2>」のように記号に続けて書いた番号だけを外す（「2 >」の 2 は引数）
+            if words and words[-1].isdigit() and re.search(rf"\s{words[-1]}{token}", command):
+                words.pop()
+            redirecting = True
+            continue
+        if token in SEPARATORS or set(token) <= set(";&|()<>"):
             commands.append([])
             continue
         word = VARIABLE.sub(lambda m: variables.get(m.group(1), m.group(0)), token)

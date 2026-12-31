@@ -74,6 +74,12 @@ def test_editing_other_files_passes(path):
         'case "$A" in claude) REPORT_BRANCH=claude/reports ;; esac; git push origin '
         '"HEAD:refs/heads/${REPORT_BRANCH}"',
         "git commit -m push",
+        # リダイレクトは送り先ではない
+        "git push origin HEAD:refs/heads/claude/reports 2>&1",
+        "cd /tmp/b && git push origin HEAD:refs/heads/claude/reports 2>&1|tail -3",
+        "git push origin HEAD:claude/reports > /tmp/push.log 2>&1",
+        "git push origin HEAD:claude/reports &>/tmp/push.log",
+        "git push 2>/dev/null origin HEAD:claude/reports",
     ],
 )
 def test_remote_push_to_report_branch_passes(command):
@@ -97,6 +103,11 @@ def test_remote_push_uses_environment_variables():
         "git push origin +HEAD:claude/reports",
         "git push origin :claude/reports",
         "git -C repo push --all origin",
+        "git push 2>&1",
+        "git push origin main 2>&1 | tail -1",
+        "git push origin HEAD:claude/reports 2>&1 HEAD:main",
+        "git push origin HEAD:claude/reports 2 > /tmp/push.log",
+        "git fetch origin 2>&1; git push origin main",
     ],
 )
 def test_remote_push_elsewhere_is_blocked(command):
